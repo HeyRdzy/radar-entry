@@ -9,8 +9,8 @@ most 10 eligible games (under 25,000 visits) most likely to pass 100,000
 visits within 30 days, likeliest first — to `/output/<id>.out`.
 
 Run: `python3 main.py` (Python 3.13, stdlib only, no network,
-deterministic, ~0.06 s per snapshot). `main.py` is the packed entrypoint
-(`makefun compress` of the readable source; see BUILD_LOG.md).
+deterministic, ~0.06 s per snapshot). `main.py` is the readable source
+(see BUILD_LOG.md for the design and the packing note).
 
 ## How it works
 

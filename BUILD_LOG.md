@@ -49,18 +49,21 @@ p07, p12).
 
 ## Size
 
-`main.py` is the packed entrypoint: readable source 3,890 B
-(`main_src.py`, written in the recorded session, then
-`node cli/makefun.mjs compress main_src.py --out main.py`) packed to
-1,786 B; the source is not committed. Repo files: packed `main.py`,
-`README.md`, `BUILD_LOG.md`, `LICENSE` (MIT), `.makefun/owner.json`,
+`main.py` is the readable source (3,890 B). Packing was tried and
+REJECTED: `makefun compress` packed it to 1,786 B and the packed file
+ran identically (same 11/13 dev scores, same output hashes), but
+`makefun check` then FAILS `entry_source` — the packed stub is not valid
+UTF-8 / holds NUL bytes, and this bounty runs the entry as the source
+text in its repository. So v6 ships the readable source; the check gate
+(0 failed) outranks the size target. Repo files: `main.py`, `README.md`,
+`BUILD_LOG.md`, `LICENSE` (MIT), `.makefun/owner.json`,
 `.makefun/freshness.json`. Compressed size (`git archive HEAD | gzip -9`):
-≈5.9 KB (was ≈7.1 KB in v5). Floor under this counting is ~3,400 B with
-no docs at all (packed entry 1,786 B is incompressible + MIT LICENSE
-~700 B + .makefun ~320 B + tar overhead), so ~2.5 KB is unreachable for
-a packed Python entry with an MIT LICENSE; the lean model that would
-shrink the entry further fails the flip condition (9/12 LOWO), so score
-was kept over size.
+≈5.5 KB (was 7,118 B in v5). Under this counting the floor is ~2,900 B
+with no docs at all (readable source ~1,900 B gzipped + MIT LICENSE
+~700 B + .makefun ~320 B), so the ~2.5 KB target is unreachable for
+this entry with an MIT LICENSE; the lean model that would shrink the
+entry further fails the flip condition (9/12 LOWO), so score was kept
+over size.
 
 ## Checks
 
