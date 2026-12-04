@@ -49,13 +49,18 @@ p07, p12).
 
 ## Size
 
-`main.py` is the packed entrypoint: readable source 4,444 B
+`main.py` is the packed entrypoint: readable source 3,890 B
 (`main_src.py`, written in the recorded session, then
 `node cli/makefun.mjs compress main_src.py --out main.py`) packed to
-2,053 B; the source is not committed. Repo files: packed `main.py`,
+1,786 B; the source is not committed. Repo files: packed `main.py`,
 `README.md`, `BUILD_LOG.md`, `LICENSE` (MIT), `.makefun/owner.json`,
 `.makefun/freshness.json`. Compressed size (`git archive HEAD | gzip -9`):
-see below (measured at commit).
+≈5.9 KB (was ≈7.1 KB in v5). Floor under this counting is ~3,400 B with
+no docs at all (packed entry 1,786 B is incompressible + MIT LICENSE
+~700 B + .makefun ~320 B + tar overhead), so ~2.5 KB is unreachable for
+a packed Python entry with an MIT LICENSE; the lean model that would
+shrink the entry further fails the flip condition (9/12 LOWO), so score
+was kept over size.
 
 ## Checks
 
