@@ -95,4 +95,8 @@ top candidate (prob 0.49) looks like a genuine grower.
 Repo files: `main.py` (~5.6 KB), `README.md`, `BUILD_LOG.md`,
 `LICENSE` (MIT, from `makefun init`), `.makefun/owner.json`,
 `.makefun/freshness.json` (from init). No data files, no dependencies.
-Compressed size to be filled in after the final commit (see report).
+Uncompressed total 15,070 bytes (6 files); `git archive HEAD | gzip -9`
+is 6,980 bytes, so the compressed size is ~7 KB — small for tie-breaks.
+`makefun check` on the submitted commit: 6 passed, 0 failed
+(license_osi, entrypoint, repo_created_after_open, entry_source,
+snapshot, competition_open; transcript checks run at submission).
