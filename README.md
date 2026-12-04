@@ -4,49 +4,29 @@
 
 # Undervisited Radar: Rank the Next Roblox Breakout
 
-A forecaster that reads one snapshot of Roblox game records from
-`/input/<id>.in` and writes `{"ranked": [...]}` — at most 10 eligible games
-(under 25,000 visits) most likely to pass 100,000 visits within the next
-30 days, likeliest first — to `/output/<id>.out`.
+Reads one snapshot from `/input/<id>.in`, writes `{"ranked": [...]}` — at
+most 10 eligible games (under 25,000 visits) most likely to pass 100,000
+visits within 30 days, likeliest first — to `/output/<id>.out`.
 
-Run: `python3 main.py` (Python 3.13, stdlib only, no network, deterministic,
-~0.05 s per snapshot).
+Run: `python3 main.py` (Python 3.13, stdlib only, no network,
+deterministic, ~0.06 s per snapshot). `main.py` is the packed entrypoint
+(`makefun compress` of the readable source; see BUILD_LOG.md).
 
-## How the forecaster works
+## How it works
 
-A logistic-regression model fitted on the 12 public practice snapshots
-(68 breakouts among ~2,300 eligible games). For each eligible game it
-computes, from the 14 daily visit counts:
+A logistic-regression ranker fitted on the 12 public practice snapshots
+(68 breakouts, ~2,300 eligible games): 30 features per game — recent
+level, log-growth slopes over five windows, spike ratios, favorites share,
+session length, age, headroom, plus within-week percentile ranks and
+median-centred slopes (viral weeks lift every game, quiet weeks drag
+them, so ranking is relative). Pick count adapts to the week: k is the
+rounded sum of the game's breakout probabilities (the expected breakout
+count), clamped to 2–10, so quiet weeks get 2–3 picks and viral weeks get
+10. A no-breakout week is answered with `[]` when drift < 0.97, best
+prob < 0.34, at most 8 probs above 0.12 and the prob sum below 1.6.
 
-- **Level**: recent daily level (`log` of the last-3-day mean, last day,
-  and the median baseline of the first 11 days).
-- **Growth shape**: log-linear slopes over five windows — full 14 days,
-  first 12 days (pre-spike), last 5, last 7, last 3 days. Steady growers
-  have a positive slope in *every* window; decaying spikes (one huge day
-  days ago, falling since) have a positive full slope but a strongly
-  negative late slope, and one-day spikes have a low last-day-vs-peak.
-- **Staying power**: favorites/visits share and average session length —
-  the noisy signal that growth persists instead of fading.
-- **Headroom**: `log((100,000 − visits) / recent daily level)` — how many
-  days of flat running it would take to reach the breakout line.
-- **Relative ranking**: within-snapshot percentile ranks of slope, level,
-  favorites and session, plus slopes centred on the snapshot median.
-  Viral weeks lift every game and quiet weeks drag them down, so absolute
-  thresholds alone mislead; the model ranks games against their own week.
-
-Week-level rules, calibrated on the practice weeks:
-
-- **Pick count by platform drift** (established games' 2nd-half vs 1st-half
-  daily visits): drift > 1.10 (viral) → 10 picks, > 1.00 → 7, else 5.
-  Extra weak picks cost DCG points on quiet weeks; on viral weeks the
-  denominator is already capped at 10, so 10 picks are free.
-- **Empty list for no-breakout weeks**: when drift < 0.97 *and* the best
-  candidate scores < 0.34 *and* at most 8 candidates score > 0.12, output
-  `[]`. On the practice weeks this fires on 2 of 3 no-breakout weeks and
-  on 0 of 9 breakout weeks (leave-one-week-out).
-
-Fitted weights live as constants at the top of `main.py`; there is no data
-file and nothing to train at run time.
+Validation (official checker): dev 11/13; leave-one-week-out 11/12 at bar
+0.4 — quiet 2/3, normal 3/3, viral 3/3, no-breakout 3/3, mean DCG 0.706.
 
 ## License
 

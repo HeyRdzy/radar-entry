@@ -1,102 +1,64 @@
-# Build log — Undervisited Radar (radar-entry)
+# Build log — Undervisited Radar v6 (radar-entry)
 
 Anchor: `makefun anchor 5dff078aec0ec0fb592fe6e6534d9b62cf9b42cd round 34538211`
-(printed by `makefun init` as the first command in this repo.)
 
-## Design
+## v6 design (what changed vs v5)
 
-Single-file Python 3.13 stdlib program (`main.py`, ~5.5 KB). A logistic
-regression over 30 features per eligible game, fitted on the 12 public
-practice snapshots (p01–p12: 68 breakouts, ~2,300 eligible games). No
-practice data ships in the repo — only the fitted weights as constants.
+- **Converged fit.** v5's weights came from an under-converged gradient
+  descent; v6 fits the same 30 features with IRLS (Newton) logistic
+  regression, L2 lam=20 (stronger than v5's lam=5), on all 12 practice
+  weeks. A pure-Python IRLS implementation reproduces the NumPy fit to
+  3e-13. Standardisation is folded into the weights, so the entry scores
+  with a plain dot product (this also drops the MU/SD tables, ~500 B).
+- **Adaptive pick count.** v5 picked 10/7/5 by platform drift, but drift
+  does not separate week kinds (quiet p02 drifts 1.127, normal p06
+  0.923). v6 sets k = round(sum of probs) — the expected breakout count
+  — clamped to 2..10. Practice sums: quiet 1.7–2.5, normal 2.7–6.2,
+  viral 12–26 (capped at 10), none 0.7–1.4.
+- **Sharper empty rule.** v5's rule plus a prob-sum condition: empty iff
+  drift < 0.97 and best prob < 0.34 and at most 8 probs > 0.12 and
+  prob sum < 1.6. Fires on 3/3 no-breakout weeks, 0/9 breakout weeks
+  (leave-one-week-out).
+- **Lean features tested and rejected.** A ~10-feature model (recent
+  acceleration, late slopes, favorites, session, headroom, level) with
+  stronger L2 was tried with the same IRLS fit and adaptive k: 9/12
+  LOWO, quiet 1/3, and it loses p12 (empty rule fails). The 30-feature
+  model with rank/centred features is materially better, so v6 keeps it.
 
-### What the data showed (exploratory fit)
+## Validation
 
-- Raw recent level is a trap: the highest last-3-day games in every week
-  are almost always one-day spikes that collapse (e.g. p01's top game at
-  5,096/day finished the 30 days at 39,697 total). Top-by-level scores ~0.
-- The strongest single signal is recent acceleration (last-3 vs last-7
-  mean): games with ratio < 1 almost never break out (1 of ~300 with
-  level > 200/day); ratio 1.3–2.0 is the sweet spot.
-- The persistent false positives are **decaying spikes**: a huge day 4–5
-  days ago, then a steady fall (late log-slope −0.33 to −0.42). Adding
-  late-window slopes (last 5 / last 3 days) and last-day-vs-peak killed
-  most of them.
-- Favorites share (breakout median 0.069 vs 0.046) and session length
-  (17.1 vs 12.9 min) both help, and separate look-alike new launches
-  (e.g. p01 g91975 fav 0.090 broke out; g30555 fav 0.027 did not).
-- Flat games that ignite only in the next 30 days (last-3 ≈ 65–130/day)
-  are unpredictable by design — the rules say so. They cap recall,
-  especially on quiet weeks (2–3 breakouts, ~1 invisible).
-- Projection models (exponential extrapolation of the fitted slope)
-  scored far worse than the discriminative logistic model (mean 0.10–0.19
-  vs 0.30+), because extrapolated growth explodes on spike games.
+Leave-one-week-out (honest estimate; official DCG, bar 0.4):
+**11/12, quiet 2/3, normal 3/3, viral 3/3, no-breakout 3/3, mean DCG 0.706.**
 
-### Model iterations (leave-one-week-out, top-8, old DCG without the 10-cap)
+| case | kind | score | picks | | case | kind | score | picks |
+|---|---|---|---|---|---|---|---|---|
+| p01 | quiet | 0.39 | 2 | | p07 | viral | 0.56 | 10 |
+| p02 | quiet | 0.47 | 3 | | p08 | viral | 0.79 | 10 |
+| p03 | quiet | 0.77 | 2 | | p09 | viral | 0.83 | 10 |
+| p04 | normal | 0.42 | 6 | | p10 | none | 1.00 | 0 |
+| p05 | normal | 0.83 | 4 | | p11 | none | 1.00 | 0 |
+| p06 | normal | 0.41 | 3 | | p12 | none | 1.00 | 0 |
 
-| model | LOWO mean | pass @0.4 |
-|---|---|---|
-| v1 logistic, basic features | 0.242 | 2/12 |
-| v2 + spike/base features | 0.242 | 3/12 |
-| v3 projection (slope extrapolation) | 0.101–0.192 | 0–1/12 |
-| v4 + late slopes, last/peak, max-age | 0.304 | 5/12 |
-| v5 + within-snapshot percentile ranks & median-centred slopes, lam=5 | 0.307 | 6/12 |
-
-### Week-level rules (v5, corrected DCG with the 10-breakout cap, LOWO)
-
-- Pick count by platform drift: 10 / 7 / 5 → mean 0.514, 8/12 @0.4.
-- Empty-list rule (drift < 0.97, top prob < 0.34, ≤ 8 probs > 0.12):
-  fires on 2/3 no-breakout weeks, 0/9 breakout weeks (LOWO).
-- Bar breakdown on the 9 LOWO breakout weeks: ≥0.2 on 8/9, ≥0.4 on 6/9,
-  ≥0.6 on 3/9.
-
-### Revision
-
-After v1 was validated, `main.py` was revised for robustness: defensive
-`.get()` access for missing/empty fields (the brief's example has 7 daily
-counts and no creator; hidden snapshots have 14 and all eight fields),
-stable deterministic tie-break by game id. Scores unchanged after the
-revision (re-run below).
-
-## Validation (final code, official checker)
-
-Run: each `.in` staged as `/input/<id>.in`, `python3 main.py`,
-scored with `node examples/reference/checker/pack/main.ts`.
-Docker is unavailable on this machine, so `grade-local --driver docker`
-could not run; the manual simulation above plus the official checker is
-the validation. Times are ~0.05 s per case (cap 2 s). Two runs of the same
-case produce byte-identical output (checked on ex1, p01, p07, p12);
-empty-games and all-ineligible synthetic snapshots both return `[]`.
-
-| case | kind | breakouts | official score | bar 0.4 | picks |
-|---|---|---|---|---|---|
-| ex1 | example | 1 | 1.0000 | pass (bar 1) | 1 |
-| p01 | quiet | 2 | 0.1063 | fail | 7 |
-| p02 | quiet | 2 | 0.2895 | fail | 10 |
-| p03 | quiet | 3 | 0.4483 | pass | 7 |
-| p04 | normal | 5 | 0.4123 | pass | 7 |
-| p05 | normal | 4 | 0.4441 | pass | 10 |
-| p06 | normal | 7 | 0.3981 | fail (by 0.002) | 5 |
-| p07 | viral | 15 | 0.6429 | pass | 10 |
-| p08 | viral | 14 | 0.9364 | pass | 10 |
-| p09 | viral | 16 | 0.8263 | pass | 10 |
-| p10 | none | 0 | 1.0000 | pass | 0 |
-| p11 | none | 0 | 1.0000 | pass | 0 |
-| p12 | none | 0 | 0.0000 | fail | 5 |
-
-In-sample dev pass count: **9/13** (ex1 + p03–p05 + p07–p09 + p10–p11).
-Honest out-of-sample estimate is the LOWO figure above: 8/12 @0.4,
-mean DCG 0.514. Known weaknesses: quiet weeks (p01 0.11, p02 0.29) —
-few breakouts, ~1 per week invisible — and p12's no-breakout week, whose
-top candidate (prob 0.49) looks like a genuine grower.
+Dev (final model, official checker, 13 cases): **11/13** — ex1 1.0;
+p02 0.6131, p03 0.7654, p04 0.5087, p05 0.8319, p07 0.7878, p08 0.9306,
+p09 0.8669, p10–p12 1.0; fails p01 0.3869 and p06 0.3933, both by <0.014.
+p01's second breakout is a 3-day-old game with falling last-3 days,
+ranked 32nd — not recoverable without hurting the rest. Runtime
+~0.05–0.08 s/case (cap 2 s); repeat runs byte-identical (checked p01,
+p07, p12).
 
 ## Size
 
-Repo files: `main.py` (~5.6 KB), `README.md`, `BUILD_LOG.md`,
-`LICENSE` (MIT, from `makefun init`), `.makefun/owner.json`,
-`.makefun/freshness.json` (from init). No data files, no dependencies.
-Uncompressed total 15,070 bytes (6 files); `git archive HEAD | gzip -9`
-is 6,980 bytes, so the compressed size is ~7 KB — small for tie-breaks.
-`makefun check` on the submitted commit: 6 passed, 0 failed
-(license_osi, entrypoint, repo_created_after_open, entry_source,
-snapshot, competition_open; transcript checks run at submission).
+`main.py` is the packed entrypoint: readable source 4,444 B
+(`main_src.py`, written in the recorded session, then
+`node cli/makefun.mjs compress main_src.py --out main.py`) packed to
+2,053 B; the source is not committed. Repo files: packed `main.py`,
+`README.md`, `BUILD_LOG.md`, `LICENSE` (MIT), `.makefun/owner.json`,
+`.makefun/freshness.json`. Compressed size (`git archive HEAD | gzip -9`):
+see below (measured at commit).
+
+## Checks
+
+`makefun check`: 6 passed, 0 failed (license_osi, entrypoint,
+repo_created_after_open, entry_source, snapshot, competition_open;
+transcript checks run at submission).
